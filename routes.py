@@ -17,7 +17,9 @@ from .logic import (
     delete_group,
     delete_task,
     list_board,
+    move_task,
     reopen_task,
+    update_task,
     validate_task,
 )
 
@@ -35,6 +37,8 @@ def _render(
     error: str | None = None,
     values: dict | None = None,
     group_error: str | None = None,
+    edit_task_id: int | None = None,
+    edit_values: dict | None = None,
     status: int = 200,
 ):
     return (
@@ -44,6 +48,8 @@ def _render(
             error=error,
             group_error=group_error,
             values=values or blank_task_values(),
+            edit_task_id=edit_task_id,
+            edit_values=edit_values,
             repeat_units=REPEAT_UNITS,
         ),
         status,
@@ -72,6 +78,35 @@ def task_create():
         return _render(error=error, values=values, status=400)
 
     create_task(values)
+    return _back()
+
+
+@blueprint.post("/tasks/<int:task_id>/edit")
+def task_edit(task_id: int):
+    values, error = validate_task(request.form)
+    if error:
+        return _render(
+            error=error,
+            edit_task_id=task_id,
+            edit_values=values,
+            status=400,
+        )
+    if not update_task(task_id, values):
+        abort(404)
+    return _back()
+
+
+@blueprint.post("/tasks/<int:task_id>/move")
+def task_move(task_id: int):
+    raw = (request.form.get("group_id") or "").strip()
+    group_id = None
+    if raw:
+        try:
+            group_id = int(raw)
+        except ValueError:
+            abort(400)
+    if not move_task(task_id, group_id):
+        abort(404)
     return _back()
 
 

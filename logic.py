@@ -25,6 +25,7 @@ OVERDUE_AFTER_DAYS = 7
 MAX_INTERVAL = 365
 MAX_TITLE = 120
 MAX_GROUP_NAME = 60
+MAX_NOTES = 2000
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS maintenance_groups (
@@ -46,6 +47,7 @@ CREATE TABLE IF NOT EXISTS maintenance_tasks (
     interval_unit TEXT NOT NULL DEFAULT 'once'
         CHECK (interval_unit IN ('once', 'days', 'weeks', 'months', 'years')),
     due_on TEXT NOT NULL,
+    notes TEXT NOT NULL DEFAULT '',
     last_completed_on TEXT,
     completed_on TEXT,
     created_at TEXT NOT NULL,
@@ -68,6 +70,14 @@ def ensure_schema() -> None:
 
     db = get_db()
     db.executescript(SCHEMA)
+    # Older databases predate task notes; add the column in place.
+    columns = {
+        row["name"] for row in db.execute("PRAGMA table_info(maintenance_tasks)")
+    }
+    if "notes" not in columns:
+        db.execute(
+            "ALTER TABLE maintenance_tasks ADD COLUMN notes TEXT NOT NULL DEFAULT ''"
+        )
     db.commit()
 
 
@@ -169,6 +179,7 @@ def blank_task_values() -> dict[str, str]:
         "group_id": "",
         "due_enabled": "",
         "due_on": date.today().isoformat(),
+        "notes": "",
     }
 
 
@@ -189,6 +200,7 @@ def validate_task(data) -> tuple[dict, str | None]:
             "yes" if clean_text(data.get("due_enabled"), 10) == "yes" else ""
         ),
         "due_on": clean_text(data.get("due_on"), 10),
+        "notes": str(data.get("notes") or "").replace("\r\n", "\n").strip()[:MAX_NOTES],
     }
 
     if not values["title"]:
@@ -236,9 +248,9 @@ def create_task(values: dict) -> int:
     cursor = db.execute(
         """
         INSERT INTO maintenance_tasks
-            (group_id, title, interval_count, interval_unit, due_on,
+            (group_id, title, interval_count, interval_unit, due_on, notes,
              created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             int(values["group_id"]) if values["group_id"] else None,
@@ -246,12 +258,64 @@ def create_task(values: dict) -> int:
             int(values["interval_count"]) if recurring else 0,
             values["interval_unit"] if recurring else "once",
             values["due_on"],
+            values.get("notes", ""),
             now,
             now,
         ),
     )
     db.commit()
     return int(cursor.lastrowid)
+
+
+def update_task(task_id: int, values: dict) -> bool:
+    """Save edited task values. Completion state is left untouched."""
+
+    db = get_db()
+    if not db.execute(
+        "SELECT 1 FROM maintenance_tasks WHERE id = ?", (task_id,)
+    ).fetchone():
+        return False
+    recurring = values["repeat"] == "recurring"
+    db.execute(
+        """
+        UPDATE maintenance_tasks
+        SET group_id = ?, title = ?, interval_count = ?, interval_unit = ?,
+            due_on = ?, notes = ?, updated_at = ?
+        WHERE id = ?
+        """,
+        (
+            int(values["group_id"]) if values["group_id"] else None,
+            values["title"],
+            int(values["interval_count"]) if recurring else 0,
+            values["interval_unit"] if recurring else "once",
+            values["due_on"],
+            values.get("notes", ""),
+            utc_now(),
+            task_id,
+        ),
+    )
+    db.commit()
+    return True
+
+
+def move_task(task_id: int, group_id: int | None) -> bool:
+    """Move a task into a group, or make it standalone when group_id is None."""
+
+    db = get_db()
+    if not db.execute(
+        "SELECT 1 FROM maintenance_tasks WHERE id = ?", (task_id,)
+    ).fetchone():
+        return False
+    if group_id is not None and not db.execute(
+        "SELECT 1 FROM maintenance_groups WHERE id = ?", (group_id,)
+    ).fetchone():
+        return False
+    db.execute(
+        "UPDATE maintenance_tasks SET group_id = ?, updated_at = ? WHERE id = ?",
+        (group_id, utc_now(), task_id),
+    )
+    db.commit()
+    return True
 
 
 def complete_task(task_id: int, today: date | None = None) -> bool:
@@ -424,6 +488,19 @@ def _task_view(row, today: date) -> dict[str, Any]:
             describe_recurrence(interval_count, unit) if recurring else "One-time"
         ),
         "due_on": due.isoformat(),
+        "notes": row["notes"] or "",
+        "interval_count": interval_count if recurring else 1,
+        "interval_unit": unit if recurring else "months",
+        "form": {
+            "title": row["title"],
+            "repeat": "recurring" if recurring else "once",
+            "interval_count": str(interval_count if recurring else 1),
+            "interval_unit": unit if recurring else "months",
+            "group_id": "" if row["group_id"] is None else str(int(row["group_id"])),
+            "due_enabled": "yes" if days_until != 0 else "",
+            "due_on": due.isoformat(),
+            "notes": row["notes"] or "",
+        },
         "due_label": _due_label(
             completed=completed,
             resting=resting,

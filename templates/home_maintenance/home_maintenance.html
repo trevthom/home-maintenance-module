@@ -2,46 +2,162 @@
 {% from "_chrome.html" import hub_back %}
 {% from "_icons.html" import icon %}
 
-{% macro task_row(task) -%}
-<li class="mnt-task mnt-task--{{ task.status }}">
-  {% if task.completed %}
-    <form class="mnt-task__toggle" method="post"
-          action="{{ url_for('home_maintenance.task_reopen', task_id=task.id) }}">
-      <button class="mnt-check mnt-check--done" type="submit"
-              title="Mark as not done" aria-label="Mark {{ task.title }} as not done">
-        {{ icon('check') }}
-      </button>
-    </form>
-  {% else %}
-    <form class="mnt-task__toggle" method="post"
-          action="{{ url_for('home_maintenance.task_complete', task_id=task.id) }}">
-      <button class="mnt-check" type="submit"
-              title="Mark complete" aria-label="Mark {{ task.title }} complete">
-        <span class="mnt-check__dot" aria-hidden="true"></span>
-      </button>
-    </form>
-  {% endif %}
+{% macro task_form(action, values, submit_label, uid) -%}
+<form class="form-stack" method="post" action="{{ action }}" data-task-form>
+  <label class="field">
+    <span>Task</span>
+    <input name="title" maxlength="120" required autocomplete="off"
+           placeholder="e.g. Clean the gutters" value="{{ values.title }}">
+  </label>
 
-  <div class="mnt-task__text">
-    <p class="mnt-task__title">
-      <span class="mnt-task__name">{{ task.title }}</span>
-      {% if task.countdown %}<span class="mnt-countdown">{{ task.countdown }}</span>{% endif %}
-      {% if task.status == 'overdue' %}
-        <span class="mnt-badge">{{ icon('alert') }}Overdue</span>
-      {% endif %}
-    </p>
-    <p class="mnt-task__meta">
-      <span class="mnt-repeat">{{ task.recurrence_label }}</span>
-      <span class="mnt-due">{{ task.due_label }}</span>
-    </p>
+  <div class="field">
+    <span id="mnt-repeat-label-{{ uid }}">How often?</span>
+    <div class="mnt-choice" role="group" aria-labelledby="mnt-repeat-label-{{ uid }}">
+      <label class="mnt-choice__option">
+        <input type="radio" name="repeat" value="once"
+               {% if values.repeat != 'recurring' %}checked{% endif %}>
+        <span>One-time</span>
+      </label>
+      <label class="mnt-choice__option">
+        <input type="radio" name="repeat" value="recurring"
+               {% if values.repeat == 'recurring' %}checked{% endif %}>
+        <span>Recurring</span>
+      </label>
+    </div>
   </div>
 
-  <form class="mnt-task__delete" method="post"
-        action="{{ url_for('home_maintenance.task_delete', task_id=task.id) }}"
-        data-confirm="Delete {{ task.title }}?">
-    <button class="mnt-icon-btn" type="submit" title="Delete task"
-            aria-label="Delete {{ task.title }}">{{ icon('trash') }}</button>
-  </form>
+  <div class="field-row" data-repeat-row>
+    <label class="field">
+      <span>Repeat every</span>
+      <input type="number" name="interval_count" min="1" max="365"
+             step="1" inputmode="numeric" value="{{ values.interval_count }}">
+    </label>
+    <label class="field">
+      <span>Period</span>
+      <select name="interval_unit">
+        {% for unit in repeat_units %}
+          <option value="{{ unit }}"
+                  {% if values.interval_unit == unit %}selected{% endif %}>
+            {{ unit | capitalize }}
+          </option>
+        {% endfor %}
+      </select>
+    </label>
+  </div>
+
+  <label class="field">
+    <span>Group <em>optional</em></span>
+    <select name="group_id">
+      <option value="">No group</option>
+      {% for group in board.groups %}
+        <option value="{{ group.id }}"
+                {% if values.group_id == (group.id | string) %}selected{% endif %}>
+          {{ group.name }}
+        </option>
+      {% endfor %}
+    </select>
+  </label>
+
+  <div class="mnt-due-pick">
+    <input class="mnt-due-pick__toggle" type="checkbox" id="mnt-due-toggle-{{ uid }}"
+           name="due_enabled" value="yes"
+           {% if values.due_enabled %}checked{% endif %}>
+    <label class="mnt-due-pick__label" for="mnt-due-toggle-{{ uid }}">
+      Set a next due date <em>optional</em>
+    </label>
+    <div class="field-row mnt-due-pick__field" data-due-row>
+      <label class="field">
+        <span>Next due</span>
+        <input type="date" name="due_on" value="{{ values.due_on }}">
+      </label>
+    </div>
+  </div>
+
+  <label class="field">
+    <span>Notes <em>optional</em></span>
+    <textarea name="notes" rows="3" maxlength="2000"
+              placeholder="Anything worth remembering">{{ values.notes }}</textarea>
+  </label>
+
+  <button class="button button--primary button--wide" type="submit">
+    {{ submit_label }}
+  </button>
+</form>
+{%- endmacro %}
+
+{% macro task_row(task) -%}
+<li class="mnt-task mnt-task--{{ task.status }}" draggable="true"
+    data-task-id="{{ task.id }}"
+    data-group-id="{{ task.group_id if task.group_id is not none else '' }}"
+    data-move-url="{{ url_for('home_maintenance.task_move', task_id=task.id) }}">
+  <div class="mnt-task__row">
+    {% if task.completed %}
+      <form class="mnt-task__toggle" method="post"
+            action="{{ url_for('home_maintenance.task_reopen', task_id=task.id) }}">
+        <button class="mnt-check mnt-check--done" type="submit"
+                title="Mark as not done" aria-label="Mark {{ task.title }} as not done">
+          {{ icon('check') }}
+        </button>
+      </form>
+    {% else %}
+      <form class="mnt-task__toggle" method="post"
+            action="{{ url_for('home_maintenance.task_complete', task_id=task.id) }}">
+        <button class="mnt-check" type="submit"
+                title="Mark complete" aria-label="Mark {{ task.title }} complete">
+          <span class="mnt-check__dot" aria-hidden="true"></span>
+        </button>
+      </form>
+    {% endif %}
+
+    <div class="mnt-task__text">
+      <p class="mnt-task__title">
+        <span class="mnt-task__name">{{ task.title }}</span>
+        {% if task.countdown %}<span class="mnt-countdown">{{ task.countdown }}</span>{% endif %}
+        {% if task.status == 'overdue' %}
+          <span class="mnt-badge">{{ icon('alert') }}Overdue</span>
+        {% endif %}
+      </p>
+      <p class="mnt-task__meta">
+        <span class="mnt-repeat">{{ task.recurrence_label }}</span>
+        <span class="mnt-due">{{ task.due_label }}</span>
+      </p>
+    </div>
+
+    <form class="mnt-task__delete" method="post"
+          action="{{ url_for('home_maintenance.task_delete', task_id=task.id) }}"
+          data-confirm="Delete {{ task.title }}?">
+      <button class="mnt-icon-btn" type="submit" title="Delete task"
+              aria-label="Delete {{ task.title }}">{{ icon('trash') }}</button>
+    </form>
+  </div>
+
+  <div class="mnt-task__extra">
+    {% if task.notes %}
+      <details class="mnt-fold mnt-fold--notes">
+        <summary class="mnt-fold__summary">
+          {{ icon('chevron-right', 'mnt-fold__chev') }}<span>Notes</span>
+        </summary>
+        <p class="mnt-fold__notes">{{ task.notes }}</p>
+      </details>
+    {% endif %}
+
+    <details class="mnt-fold mnt-fold--edit"{% if edit_task_id == task.id %} open{% endif %}>
+      <summary class="mnt-fold__summary">
+        {{ icon('chevron-right', 'mnt-fold__chev') }}<span>Edit</span>
+      </summary>
+      <div class="mnt-fold__body">
+        {% if edit_task_id == task.id and error %}
+          <p class="form-error" role="alert">{{ error }}</p>
+        {% endif %}
+        {{ task_form(
+          url_for('home_maintenance.task_edit', task_id=task.id),
+          edit_values if (edit_task_id == task.id and edit_values) else task.form,
+          'Save changes',
+          'edit-' ~ task.id
+        ) }}
+      </div>
+    </details>
+  </div>
 </li>
 {%- endmacro %}
 
@@ -50,7 +166,7 @@
 
 {% block head %}
   <link rel="stylesheet"
-        href="{{ url_for('home_maintenance.static', filename='home_maintenance.css', v='3') }}">
+        href="{{ url_for('home_maintenance.static', filename='home_maintenance.css', v='4') }}">
 {% endblock %}
 
 {% block content %}
@@ -84,97 +200,28 @@
     </header>
 
     <div class="mnt-tools">
-      <details class="panel mnt-panel"{% if error %} open{% endif %}>
+      <details class="panel mnt-panel"{% if error and not edit_task_id %} open{% endif %}>
         <summary class="mnt-panel__summary">
           <h2>Add a task</h2>
           {{ icon('chevron-right', 'mnt-panel__chev') }}
         </summary>
 
         <div class="mnt-panel__body">
-          {% if error %}
+          {% if error and not edit_task_id %}
             <p class="form-error" role="alert">{{ error }}</p>
           {% endif %}
 
-          <form class="form-stack" method="post"
-                action="{{ url_for('home_maintenance.task_create') }}">
-            <label class="field">
-              <span>Task</span>
-              <input name="title" maxlength="120" required autocomplete="off"
-                     placeholder="e.g. Clean the gutters" value="{{ values.title }}">
-            </label>
+          {{ task_form(
+            url_for('home_maintenance.task_create'),
+            values,
+            'Add task',
+            'new'
+          ) }}
 
-            <div class="field">
-              <span id="mnt-repeat-label">How often?</span>
-              <div class="mnt-choice" role="group" aria-labelledby="mnt-repeat-label">
-                <label class="mnt-choice__option">
-                  <input type="radio" name="repeat" value="once"
-                         {% if values.repeat != 'recurring' %}checked{% endif %}>
-                  <span>One-time</span>
-                </label>
-                <label class="mnt-choice__option">
-                  <input type="radio" name="repeat" value="recurring"
-                         {% if values.repeat == 'recurring' %}checked{% endif %}>
-                  <span>Recurring</span>
-                </label>
-              </div>
-            </div>
-
-            <div class="field-row" data-repeat-row>
-              <label class="field">
-                <span>Repeat every</span>
-                <input type="number" name="interval_count" min="1" max="365"
-                       step="1" inputmode="numeric" value="{{ values.interval_count }}">
-              </label>
-              <label class="field">
-                <span>Period</span>
-                <select name="interval_unit">
-                  {% for unit in repeat_units %}
-                    <option value="{{ unit }}"
-                            {% if values.interval_unit == unit %}selected{% endif %}>
-                      {{ unit | capitalize }}
-                    </option>
-                  {% endfor %}
-                </select>
-              </label>
-            </div>
-
-            <label class="field">
-              <span>Group <em>optional</em></span>
-              <select name="group_id">
-                <option value="">No group</option>
-                {% for group in board.groups %}
-                  <option value="{{ group.id }}"
-                          {% if values.group_id == (group.id | string) %}selected{% endif %}>
-                    {{ group.name }}
-                  </option>
-                {% endfor %}
-              </select>
-            </label>
-
-            <div class="mnt-due-pick">
-              <input class="mnt-due-pick__toggle" type="checkbox" id="mnt-due-toggle"
-                     name="due_enabled" value="yes"
-                     {% if values.due_enabled %}checked{% endif %}>
-              <label class="mnt-due-pick__label" for="mnt-due-toggle">
-                Set a next due date <em>optional</em>
-              </label>
-              <div class="field-row mnt-due-pick__field" data-due-row>
-                <label class="field">
-                  <span>Next due</span>
-                  <input type="date" name="due_on" value="{{ values.due_on }}">
-                </label>
-              </div>
-            </div>
-
-            <p class="field-hint">
-              Recurring tasks are due now, then come back on their own schedule
-              after you mark them complete.
-            </p>
-
-            <button class="button button--primary button--wide" type="submit">
-              Add task
-            </button>
-          </form>
+          <p class="field-hint">
+            Recurring tasks are due now, then come back on their own schedule
+            after you mark them complete.
+          </p>
         </div>
       </details>
 
@@ -218,8 +265,8 @@
         </section>
       {% endif %}
 
-      {% if board.standalone %}
-        <section class="mnt-group" aria-labelledby="mnt-one-time">
+      {% if board.total %}
+        <section class="mnt-group" aria-labelledby="mnt-one-time" data-drop-group="">
           <header class="mnt-group__head">
             <div class="mnt-group__title">
               <h2 id="mnt-one-time">One-time tasks</h2>
@@ -229,14 +276,19 @@
               </span>
             </div>
           </header>
-          <ul class="mnt-list">
-            {% for task in board.standalone %}{{ task_row(task) }}{% endfor %}
-          </ul>
+          {% if board.standalone %}
+            <ul class="mnt-list">
+              {% for task in board.standalone %}{{ task_row(task) }}{% endfor %}
+            </ul>
+          {% else %}
+            <p class="mnt-group__empty">No standalone tasks. Drop a task here to remove it from a group.</p>
+          {% endif %}
         </section>
       {% endif %}
 
       {% for group in board.groups %}
-        <section class="mnt-group" aria-labelledby="mnt-group-{{ group.id }}">
+        <section class="mnt-group" aria-labelledby="mnt-group-{{ group.id }}"
+                 data-drop-group="{{ group.id }}">
           <header class="mnt-group__head">
             <div class="mnt-group__title">
               <h2 id="mnt-group-{{ group.id }}">{{ group.name }}</h2>
@@ -257,7 +309,7 @@
               {% for task in group.tasks %}{{ task_row(task) }}{% endfor %}
             </ul>
           {% else %}
-            <p class="mnt-group__empty">No tasks in this group yet.</p>
+            <p class="mnt-group__empty">No tasks in this group yet. Drop a task here to add it.</p>
           {% endif %}
         </section>
       {% endfor %}
@@ -267,6 +319,6 @@
 {% endblock %}
 
 {% block scripts %}
-  <script src="{{ url_for('home_maintenance.static', filename='home_maintenance.js', v='3') }}"
+  <script src="{{ url_for('home_maintenance.static', filename='home_maintenance.js', v='4') }}"
           defer></script>
 {% endblock %}

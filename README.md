@@ -16,6 +16,10 @@ servicing, seasonal checks and the rest of it.
 - **Click to complete.** A completed recurring task turns grey with a countdown
   of the days until it is due again - for example *in 27 days*. One-time tasks
   turn grey and read *Completed*, and either kind can be reopened.
+- **Edit, notes and drag-and-drop.** Every task has an **Edit** panel to change
+  its title, repeat schedule, group or due date. Tasks can carry notes, shown in
+  a **Notes** section that starts collapsed. Drag a task onto another group to
+  move it, or onto **One-time tasks** to remove it from its group.
 - **Overdue at one week.** A task that is seven or more days past due turns red
   and gets an **Overdue** label.
 

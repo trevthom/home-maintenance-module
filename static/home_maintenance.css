@@ -257,11 +257,14 @@
 }
 
 .mnt-task {
+  transition: background 0.15s ease, opacity 0.15s ease;
+}
+
+.mnt-task__row {
   display: flex;
   align-items: flex-start;
   gap: 13px;
   padding: 14px 18px;
-  transition: background 0.15s ease;
 }
 
 .mnt-task + .mnt-task {
@@ -322,6 +325,100 @@
 .mnt-task__text {
   flex: 1 1 auto;
   min-width: 0;
+  cursor: grab;
+}
+
+.mnt-task--dragging {
+  opacity: 0.45;
+}
+
+.mnt-group--drop {
+  background: color-mix(in srgb, var(--app-accent, var(--accent)) 5%, rgba(255, 253, 248, 0.9));
+  border-color: color-mix(in srgb, var(--app-accent, var(--accent)) 55%, var(--line));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--app-accent, var(--accent)) 14%, transparent), var(--shadow-soft);
+}
+
+.mnt-group--drop > .mnt-group__empty {
+  color: color-mix(in srgb, var(--app-accent, var(--accent)) 70%, var(--ink));
+}
+
+.mnt-task__extra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 6px 10px;
+  padding: 0 18px 12px 57px;
+}
+
+.mnt-fold {
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.mnt-fold[open] {
+  flex: 1 1 100%;
+}
+
+.mnt-fold__summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 9px 3px 5px;
+  color: var(--muted);
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  list-style: none;
+  cursor: pointer;
+  transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.mnt-fold__summary::-webkit-details-marker {
+  display: none;
+}
+
+.mnt-fold__summary:hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.7);
+  border-color: var(--line-soft);
+}
+
+.mnt-fold__chev {
+  width: 12px;
+  height: 12px;
+  transition: transform 0.18s ease;
+}
+
+.mnt-fold[open] .mnt-fold__chev {
+  transform: rotate(90deg);
+}
+
+.mnt-fold__notes {
+  margin: 8px 0 2px;
+  padding: 10px 12px;
+  color: var(--ink-soft);
+  background: rgba(255, 255, 255, 0.6);
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.mnt-fold__body {
+  margin-top: 10px;
+  padding: 14px;
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid var(--line-soft);
+  border-radius: 14px;
+}
+
+.mnt-app .field textarea {
+  min-height: 76px;
+  resize: vertical;
 }
 
 .mnt-task__title {
@@ -584,9 +681,13 @@
     text-align: left;
   }
 
-  .mnt-task {
+  .mnt-task__row {
     gap: 11px;
     padding: 13px 14px;
+  }
+
+  .mnt-task__extra {
+    padding: 0 14px 12px 53px;
   }
 
   .mnt-group__head {
@@ -608,7 +709,9 @@
   .mnt-check,
   .mnt-icon-btn,
   .mnt-panel__summary,
-  .mnt-panel__chev {
+  .mnt-panel__chev,
+  .mnt-fold__summary,
+  .mnt-fold__chev {
     transition: none;
   }
 }
