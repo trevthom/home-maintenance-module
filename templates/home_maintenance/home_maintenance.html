@@ -132,15 +132,6 @@
   </div>
 
   <div class="mnt-task__extra">
-    {% if task.notes %}
-      <details class="mnt-fold mnt-fold--notes">
-        <summary class="mnt-fold__summary">
-          {{ icon('chevron-right', 'mnt-fold__chev') }}<span>Notes</span>
-        </summary>
-        <p class="mnt-fold__notes">{{ task.notes }}</p>
-      </details>
-    {% endif %}
-
     <details class="mnt-fold mnt-fold--edit"{% if edit_task_id == task.id %} open{% endif %}>
       <summary class="mnt-fold__summary">
         {{ icon('chevron-right', 'mnt-fold__chev') }}<span>Edit</span>
@@ -148,6 +139,12 @@
       <div class="mnt-fold__body">
         {% if edit_task_id == task.id and error %}
           <p class="form-error" role="alert">{{ error }}</p>
+        {% endif %}
+        {% if task.notes %}
+          <div class="mnt-notes-view">
+            <p class="mnt-notes-view__label">Notes</p>
+            <p class="mnt-fold__notes">{{ task.notes }}</p>
+          </div>
         {% endif %}
         {{ task_form(
           url_for('home_maintenance.task_edit', task_id=task.id),
@@ -166,7 +163,7 @@
 
 {% block head %}
   <link rel="stylesheet"
-        href="{{ url_for('home_maintenance.static', filename='home_maintenance.css', v='4') }}">
+        href="{{ url_for('home_maintenance.static', filename='home_maintenance.css', v='5') }}">
 {% endblock %}
 
 {% block content %}
